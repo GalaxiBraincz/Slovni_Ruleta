@@ -1013,6 +1013,8 @@ function frame(now) {
         spin(true);
       }
     }
+    // safety net: the orb must always show the letter words are checked against
+    if (game.letter && el.letter.textContent !== game.letter) el.letter.textContent = game.letter;
     if (game.event && game.elapsed >= game.event.until) expireEvent();
     if (!game.event && game.eventQueue.length && game.elapsed >= game.eventQueue[0]) startEvent();
     if (game.reveal && game.reveal.until < now) game.reveal = null;

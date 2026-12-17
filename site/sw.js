@@ -1,5 +1,5 @@
 // Offline support: network-first for the app shell, cache-first for the dictionary
-const CACHE = 'slovni-ruleta-v2';
+const CACHE = 'slovni-ruleta-v3';
 const CORE = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
   'js/main.js', 'js/ui.js', 'js/data.js', 'js/store.js', 'js/audio.js', 'js/dict.js',
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // app shell: fresh when online, cached when offline
-  e.respondWith(fetch(request).then((res) => {
+  e.respondWith(fetch(request, { cache: 'no-cache' }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(request, copy)); }
     return res;
   }).catch(() => caches.match(request).then((hit) => hit || caches.match('index.html'))));
