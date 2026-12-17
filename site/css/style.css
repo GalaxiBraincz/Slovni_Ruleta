@@ -625,6 +625,7 @@ html.urgent .vignette { opacity: .45; animation: heartbeat 1s ease-in-out infini
 .floater.hot { color: var(--gold); text-shadow: 0 2px 14px color-mix(in srgb, var(--gold) 70%, transparent); }
 .floater.rare { color: #d68cff; text-shadow: 0 2px 14px rgba(214, 140, 255, .7); }
 .floater.ice { color: var(--ice); font-size: 18px; }
+.floater.gold { color: #ffd36b; font-size: 18px; text-shadow: 0 2px 14px rgba(255, 190, 60, .8); }
 @keyframes floatUp {
   0% { transform: translate(0, 10px) scale(.6); opacity: 0; }
   20% { opacity: 1; transform: translate(calc(var(--dx) * .3), -20px) scale(1.2); }

@@ -249,7 +249,7 @@ function renderEventChip(now = performance.now()) {
     const left = Math.max(0, ev.until - game.elapsed);
     const p = left / ev.dur;
     let text = '';
-    if (ev.type === 'golden') text = `Zlaté písmeno <b>${ev.letter.toUpperCase()}</b> · slova s ním ×1,5`;
+    if (ev.type === 'golden') text = `Zlaté <b>${ev.letter.toUpperCase()}</b> · slovo s ním kdekoli ×1,5`;
     if (ev.type === 'long') text = `Výzva: slovo s <b>${ev.need}+</b> písmeny · +${ev.bonus}`;
     if (ev.type === 'speed') text = `Výzva: <b>${ev.count}/${ev.need}</b> slova rychle · +${ev.bonus}`;
     parts.push(`<span class="ev ${ev.type}" style="--p:${p.toFixed(3)}">${icon(ev.type === 'golden' ? 'star' : ev.type === 'long' ? 'ruler' : 'zap')}<span>${text}</span><i>${Math.ceil(left / 1000)}</i></span>`);
@@ -338,7 +338,7 @@ function resetRound() {
     letter: null, timeLeft: game.conf.ms, maxTime: game.conf.ms, elapsed: 0, score: 0, words: [], used: new Set(),
     combo: 0, maxCombo: 0, lastHitAt: 0, doubleLeft: 0, shield: false, lastSecond: null,
     mistakes: 0, attempts: 0, rare: 0, abilitiesUsed: 0, hits: [], burst: false, letterPts: {},
-    event: null, eventQueue: planEvents(game.conf), reveal: null, sinceLetter: 0, spinTimer: 0,
+    event: null, eventQueue: planEvents(game.conf), eventsSeen: 0, reveal: null, sinceLetter: 0, spinTimer: 0,
   });
   game.letters = game.conf.letters;
   buildReel(game.letters);
@@ -363,9 +363,8 @@ function planEvents(c) {
   if (c.id === 'zen') for (let t = 30_000; t < 3_600_000; t += 40_000) q.push(t);
   else if (c.id === 'survival') for (let t = 12_000; t < 600_000; t += 22_000) q.push(t);
   else {
-    q.push(c.ms * (0.25 + Math.random() * 0.15));
-    if (c.ms >= 45_000) q.push(c.ms * (0.6 + Math.random() * 0.12));
-    if (c.ms >= 120_000) q.push(c.ms * 0.85);
+    // first event around 8 s in, then one every ~16 s while there is time left
+    for (let t = 8_000 + Math.random() * 3_000; t < c.ms - 6_000; t += 15_000 + Math.random() * 3_000) q.push(t);
   }
   return q;
 }
@@ -436,7 +435,8 @@ function spin(fast) {
   const target = pickLetter(game.letter);
   let pos = game.reelPos % n;
   const offset = (((L.indexOf(target) - pos) % n) + n) % n;
-  const total = (fast ? Math.ceil(n / 2) : n) + offset;
+  // a whole lap plus the offset always ends exactly on the target
+  const total = n + offset;
   const spans = el.reel.children;
   let i = 0;
   const step = () => {
@@ -462,9 +462,14 @@ function spin(fast) {
 function land(l) {
   game.letter = l;
   game.sinceLetter = 0;
+  // orb and reel always show the letter the game validates against
+  const idx = game.letters.indexOf(l);
+  if (idx >= 0) game.reelPos = idx;
+  for (const s of el.reel.querySelectorAll('.hot, .trail, .chosen')) s.classList.remove('hot', 'trail', 'chosen');
+  el.reel.children[idx]?.classList.add('hot', 'chosen');
+  el.letter.textContent = l;
   el.orb.classList.remove('spinning');
   pulse(el.orb, 'landed');
-  el.reel.querySelector('.hot')?.classList.add('chosen');
   setTimeout(() => el.app.classList.remove('reeling'), 520);
   el.orbCaption.textContent = 'začni na';
   sfx.land();
@@ -518,7 +523,8 @@ function basePoints(w) {
 function accept(w, comboMult, hinted) {
   const c = game.conf;
   const rare = !hinted && isRare(w);
-  const golden = game.event?.type === 'golden' && w.includes(game.event.letter);
+  // diacritics count too: ř, ě, á… match the golden r, e, a
+  const golden = game.event?.type === 'golden' && strip(w).includes(game.event.letter);
   const mult = comboMult * (game.doubleLeft > 0 ? 2 : 1) * c.ptsMult * (rare ? 1.25 : 1) * (golden ? 1.5 : 1);
   const pts = Math.round(basePoints(w) * mult);
   const prevLevel = comboLevel(comboMultiplier(Math.max(0, game.combo - 1)));
@@ -537,6 +543,11 @@ function accept(w, comboMult, hinted) {
   fly(w, el.input, el.wordList, rare ? 'rare' : golden ? 'gold' : '');
   renderScore();
   floater(`+${pts}`, mult >= 2 ? 'hot' : rare ? 'rare' : '');
+  if (golden) {
+    floater(`★ zlaté ×1,5`, 'gold');
+    pulse(el.eventChip, 'bump');
+    sfx.rare();
+  }
   pulse(el.scoreCard, 'bump');
   pulse(el.form, 'ok');
   pulse(el.orb, 'gulp');
@@ -610,8 +621,9 @@ function reject(msg) {
 // ── events (golden letter, challenges) ──────────────────────────────────
 function startEvent() {
   game.eventQueue.shift();
-  const types = ['golden', 'long', 'speed'];
-  const type = types[Math.floor(Math.random() * types.length)];
+  // the first event of a round is always the golden letter, later ones lean golden too
+  const types = ['golden', 'golden', 'long', 'speed'];
+  const type = game.eventsSeen++ ? types[Math.floor(Math.random() * types.length)] : 'golden';
   const L = lower(game.letter || 'a');
   if (type === 'golden') {
     const pool = GOLDEN_POOL.filter((x) => x !== L);
