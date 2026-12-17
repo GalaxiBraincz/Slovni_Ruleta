@@ -1,96 +1,179 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs" data-theme="glass">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OpenKBS Project</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .container {
-            background: white;
-            padding: 3rem;
-            border-radius: 16px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-            text-align: center;
-            max-width: 500px;
-        }
-        h1 { color: #333; margin-bottom: 1rem; }
-        p { color: #666; margin-bottom: 2rem; line-height: 1.6; }
-        .btn {
-            display: inline-block;
-            padding: 12px 24px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            text-decoration: none;
-            border-radius: 8px;
-            font-weight: 600;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#04060c">
+  <meta name="description" content="Slovní ruleta – vymysli co nejvíc českých slov na vylosované písmeno za 60 sekund.">
+  <title>Slovní ruleta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Onest:wght@400;500;600;700&family=Chakra+Petch:wght@500;700&family=VT323&display=swap" rel="stylesheet">
+  <link rel="preload" href="data/words.txt" as="fetch" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="container">
-        <h1>OpenKBS Project</h1>
-        <p>Your project is ready. Start building — ask the chat for anything and watch it appear here.</p>
-        <a href="#" class="btn" onclick="testAPI()">Test API</a>
-        <pre id="result" style="margin-top: 2rem; text-align: left; background: #f5f5f5; padding: 1rem; border-radius: 8px; display: none;"></pre>
+  <!-- atmosphere -->
+  <div class="bg" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- SVG refraction filter (Chromium progressive enhancement) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="liquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <div class="app" id="app">
+    <!-- top bar -->
+    <header class="topbar glass">
+      <div class="brand">
+        <span class="brand-mark">R</span>
+        <span class="brand-name">Slovní<br>ruleta</span>
+      </div>
+      <div class="chips">
+        <div class="chip" id="coinChip" title="Mince">
+          <span class="ico" data-icon="coin"></span><b id="coins">0</b>
+        </div>
+        <div class="chip streak" id="streakChip" title="Denní streak">
+          <span class="ico" data-icon="flame"></span><b id="dailyStreak">0</b>
+        </div>
+        <button class="icon-btn" id="shopBtn" aria-label="Obchod"><span class="ico" data-icon="bag"></span></button>
+        <button class="icon-btn" id="soundBtn" aria-label="Zvuk"><span class="ico" data-icon="volume"></span></button>
+        <button class="icon-btn" id="settingsBtn" aria-label="Nastavení"><span class="ico" data-icon="settings"></span></button>
+      </div>
+    </header>
+
+    <!-- stage -->
+    <main class="stage">
+      <section class="stat glass" id="scoreCard">
+        <span class="label">Skóre</span>
+        <span class="value" id="score">0</span>
+        <div class="goal"><i id="goalBar"></i></div>
+        <span class="sub" id="goalText">cíl 150</span>
+      </section>
+
+      <div class="orb-wrap">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="var(--accent)"/>
+              <stop offset="1" stop-color="var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="100" cy="100" r="92"/>
+          <circle class="ring-bar" id="ringBar" cx="100" cy="100" r="92"/>
+        </svg>
+        <div class="orb glass refract" id="orb">
+          <span class="orb-letter" id="letter">?</span>
+          <span class="orb-caption" id="orbCaption">písmeno</span>
+        </div>
+        <div class="floaters" id="floaters"></div>
+      </div>
+
+      <section class="stat glass" id="timeCard">
+        <span class="label">Čas</span>
+        <span class="value" id="time">60</span>
+        <div class="combo" id="combo">
+          <span class="combo-mult" id="comboMult">×1</span>
+          <div class="combo-meter"><i id="comboBar"></i></div>
+        </div>
+        <span class="sub" id="badges"></span>
+      </section>
+    </main>
+
+    <!-- dock: input + abilities -->
+    <section class="dock">
+      <form class="entry glass" id="entryForm" autocomplete="off">
+        <input id="wordInput" type="text" inputmode="text" enterkeyhint="send" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" placeholder="Stiskni Hrát…" aria-label="Slovo" disabled>
+        <button type="submit" class="send-btn" id="sendBtn" aria-label="Odeslat"><span class="ico" data-icon="send"></span><span class="send-label">Odeslat</span></button>
+      </form>
+      <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+
+      <button class="cta" id="startBtn"><span class="ico" data-icon="play"></span><span id="startLabel">Hrát</span></button>
+
+      <div class="abilities" id="abilities"></div>
+    </section>
+
+    <!-- words list -->
+    <section class="words glass">
+      <header class="words-head">
+        <span>Slova v kole</span>
+        <span class="muted"><b id="wordCount">0</b> slov · rekord <b id="best">0</b></span>
+      </header>
+      <ol class="word-list" id="wordList"></ol>
+      <div class="empty" id="emptyState">
+        <p>Vylosuje se písmeno české abecedy. Máš <b>60 sekund</b> na co nejvíc slov, která na něj začínají.</p>
+        <p class="muted">Delší slova = víc bodů. Rychlá série zvyšuje kombo až na ×3. <span class="kbd-hint">Enter odešle, klávesy 1–4 spouští ability.</span></p>
+      </div>
+    </section>
+  </div>
+
+  <!-- shop sheet -->
+  <div class="sheet-backdrop" id="shopSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+      <header class="sheet-head">
+        <h2 id="shopTitle">Obchod</h2>
+        <div class="chip"><span class="ico" data-icon="coin"></span><b class="coins-mirror">0</b></div>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="abilities" role="tab">Ability</button>
+        <button class="tab" data-tab="themes" role="tab">Témata</button>
+      </div>
+      <div class="shop-grid" id="shopAbilities"></div>
+      <div class="shop-grid" id="shopThemes" hidden></div>
     </div>
-    <script>
-        // The preview URL (p-*.…) serves static files only — the API lives on
-        // the production URL. Right after project creation the production
-        // environment needs a minute or two, so instead of surfacing a JSON
-        // parse error we explain and retry.
-        const IS_PREVIEW = /^p-[a-z0-9]+\./.test(location.hostname) || location.port === '6100';
-        let retryTimer = null;
+  </div>
 
-        async function testAPI() {
-            const result = document.getElementById('result');
-            result.style.display = 'block';
-            clearTimeout(retryTimer);
+  <!-- settings sheet -->
+  <div class="sheet-backdrop" id="settingsSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="sheet-head">
+        <h2 id="settingsTitle">Nastavení</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <label class="setting">
+        <span><b>Benevolentní diakritika</b><small>„kocka“ se uzná jako „kočka“ a C platí i pro Č.</small></span>
+        <input type="checkbox" class="switch" id="lenientToggle">
+      </label>
+      <div class="setting">
+        <span><b>Minimální délka slova</b><small>Kratší slova se nepočítají.</small></span>
+        <div class="seg" id="minLenSeg">
+          <button data-v="2">2</button><button data-v="3">3</button>
+        </div>
+      </div>
+      <div class="setting">
+        <span><b>Slovník</b><small id="dictStatus">Načítám…</small></span>
+      </div>
+      <div class="setting">
+        <span><b>Statistiky</b><small id="statsText"></small></span>
+      </div>
+      <button class="danger-btn" id="resetBtn">Smazat veškerý postup</button>
+    </div>
+  </div>
 
-            if (IS_PREVIEW) {
-                result.textContent = '⏳ This is the preview URL — it serves your site\'s static files only.\n' +
-                    'The API runs on your production URL, which is set up automatically\n' +
-                    'right after project creation (usually ready within 1–2 minutes).';
-                return;
-            }
+  <!-- results -->
+  <div class="sheet-backdrop" id="resultSheet" hidden>
+    <div class="sheet result glass" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <p class="result-kicker" id="resultKicker">Konec kola</p>
+      <h2 id="resultTitle" class="result-score">0</h2>
+      <p class="result-sub" id="resultSub"></p>
+      <ul class="result-rows" id="resultRows"></ul>
+      <div class="result-actions">
+        <button class="ghost-btn" id="resultShop"><span class="ico" data-icon="bag"></span>Obchod</button>
+        <button class="cta small" id="resultAgain"><span class="ico" data-icon="play"></span>Hrát znovu</button>
+      </div>
+    </div>
+  </div>
 
-            result.textContent = 'Loading...';
-            try {
-                const response = await fetch('/api', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'hello', data: { test: true } })
-                });
-                const text = await response.text();
-                let data;
-                try {
-                    data = JSON.parse(text);
-                } catch {
-                    // Got HTML back — the /api route isn't wired yet (production
-                    // environment still being set up). Retry until it is.
-                    result.textContent = '⏳ Setting up production environment… retrying automatically.';
-                    retryTimer = setTimeout(testAPI, 10000);
-                    return;
-                }
-                result.textContent = JSON.stringify(data, null, 2);
-            } catch (e) {
-                result.textContent = '⏳ API not reachable yet (' + e.message + ') — retrying automatically.';
-                retryTimer = setTimeout(testAPI, 10000);
-            }
-        }
-    </script>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
