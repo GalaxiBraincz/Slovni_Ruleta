@@ -13,6 +13,7 @@ import {
   onProgressChange, rank, levelProgress,
 } from './progress.js';
 import * as meta from './meta.js';
+import { initCloud, bindAccount, openAccount, renderAccount, loggedIn, accountName } from './cloud.js';
 
 // ── config ──────────────────────────────────────────────────────────────
 const COMBO_WINDOW = 5_000;
@@ -27,11 +28,11 @@ const el = {
   lvlRing: $('lvlRing'), lvlNum: $('lvlNum'), playerName: $('playerName'), rankName: $('rankName'),
   score: $('score'), scoreCard: $('scoreCard'), scoreLabel: $('scoreLabel'), goalBar: $('goalBar'), goalText: $('goalText'),
   time: $('time'), timeLabel: $('timeLabel'), timeCard: $('timeCard'), ringBar: $('ringBar'), ringHead: $('ringHead'),
-  orb: $('orb'), orbWrap: $('orbWrap'), reel: $('reel'), letter: $('letter'), orbCaption: $('orbCaption'),
+  stage: $('stage'), orb: $('orb'), orbWrap: $('orbWrap'), reel: $('reel'), letter: $('letter'), orbCaption: $('orbCaption'),
   floaters: $('floaters'), combo: $('combo'), comboMult: $('comboMult'), comboBar: $('comboBar'), badges: $('badges'),
   form: $('entryForm'), input: $('wordInput'), sendBtn: $('sendBtn'), feedback: $('feedback'), eventChip: $('eventChip'),
-  lobby: $('lobby'), modes: $('modes'), modeDesc: $('modeDesc'), startBtn: $('startBtn'), startLabel: $('startLabel'),
-  abilities: $('abilities'), wordList: $('wordList'), wordCount: $('wordCount'), best: $('best'), emptyState: $('emptyState'), wordsTitle: $('wordsTitle'),
+  lobby: $('lobby'), tabbar: $('tabbar'), tabPill: $('tabPill'), moreTab: $('moreTab'), moreSheet: $('moreSheet'), accountSheet: $('accountSheet'), modeDesc: $('modeDesc'), startBtn: $('startBtn'), startLabel: $('startLabel'),
+  abilities: $('abilities'), wordList: $('wordList'), wordCount: $('wordCount'), best: $('best'), wordsTitle: $('wordsTitle'),
   countdown: $('countdown'),
   shopSheet: $('shopSheet'), settingsSheet: $('settingsSheet'), resultSheet: $('resultSheet'), profileSheet: $('profileSheet'),
   questsSheet: $('questsSheet'), wheelSheet: $('wheelSheet'), pauseSheet: $('pauseSheet'), partySheet: $('partySheet'),
@@ -83,6 +84,7 @@ function setStatus(s) {
   game.status = s;
   el.app.dataset.status = s;
   renderAbilities();
+  if (s === 'idle' || s === 'over') requestAnimationFrame(renderTabbar);
 }
 
 // ── rendering: top bar + lobby ──────────────────────────────────────────
@@ -109,11 +111,7 @@ function renderTop() {
 
 function renderLobby() {
   const today = dayKey();
-  el.modes.innerHTML = MODES.map((m) => {
-    const done = m.id === 'daily' && state.dailyDone === today;
-    return `<button class="mode ${state.mode === m.id ? 'active' : ''}" role="radio" aria-checked="${state.mode === m.id}" data-mode="${m.id}">
-      ${icon(m.icon)}<span>${m.name}</span>${done ? `<i class="mode-done">${icon('check')}</i>` : ''}</button>`;
-  }).join('');
+  renderTabbar();
   const c = modeConf();
   const bits = [];
   if (c.id === 'daily') bits.push(`písmeno dne <b>${c.forced}</b>`, state.dailyDone === today ? 'odměna už vybrána' : '+100 mincí');
@@ -125,7 +123,6 @@ function renderLobby() {
   bits.push(`min. ${c.minLen} písm.`);
   el.modeDesc.innerHTML = `<span class="md-name">${modeOf(c.id).desc}</span><span class="md-bits">${bits.join(' · ')}</span>`;
   el.startLabel.textContent = game.status === 'over' ? 'Hrát znovu' : c.id === 'party' ? 'Nastavit párty' : 'Hrát';
-  requestAnimationFrame(() => el.modes.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 
   const qs = ensureQuests();
   const ready = questsReady();
@@ -136,7 +133,73 @@ function renderLobby() {
   $('wheelDot').hidden = !free;
   $('achSub').textContent = `${achievementCount()}/${ACHIEVEMENTS.length}`;
   $('statsSub').textContent = `${state.stats.games} ${plural(state.stats.games, 'kolo', 'kola', 'kol')}`;
+  $('moreDot').hidden = $('questsDot').hidden && $('wheelDot').hidden;
+  renderMore();
+}
+
+// ── bottom tab bar + "Více" sheet ──────────────────────────────────────
+const TAB_MODES = ['classic', 'sprint', 'survival', 'chaos'];
+const MORE_MODES = MODES.filter((m) => !TAB_MODES.includes(m.id));
+
+function renderTabbar() {
+  const inMore = !TAB_MODES.includes(state.mode);
+  for (const b of el.tabbar.querySelectorAll('.tb')) {
+    const on = b.dataset.mode ? b.dataset.mode === state.mode : inMore;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-current', on ? 'true' : 'false');
+  }
+  // the "Více" tab wears the chosen extra mode so the player sees what is selected
+  const m = inMore ? modeOf(state.mode) : null;
+  el.moreTab.querySelector('.ico').innerHTML = icon(m ? m.icon : 'more');
+  el.moreTab.querySelector('.tb-l').textContent = m ? (m.id === 'daily' ? 'Denní' : m.name) : 'Více';
+  movePill(el.tabbar.querySelector('.tb.active'));
+}
+
+function movePill(b, live = false) {
+  if (!b) return;
+  el.tabPill.classList.toggle('live', live);
+  el.tabPill.style.setProperty('--x', `${b.offsetLeft}px`);
+  el.tabPill.style.setProperty('--w', `${b.offsetWidth}px`);
+}
+
+function renderMore() {
+  const today = dayKey();
+  $('moreModes').innerHTML = MORE_MODES.map((m) => {
+    const done = m.id === 'daily' && state.dailyDone === today;
+    const sub = m.id === 'daily' ? (done ? 'dnes splněno ✓' : `písmeno dne ${dailyLetter()} · +100 mincí`) : m.desc;
+    return `<button class="more-mode glass ${state.mode === m.id ? 'active' : ''}" data-mode="${m.id}">
+      <span class="mm-ico">${icon(m.icon)}</span><span><b>${m.name}</b><small>${sub}</small></span>${state.mode === m.id ? `<i class="mm-on">${icon('check')}</i>` : ''}</button>`;
+  }).join('');
+  $('moreQuests').textContent = $('questsSub').textContent;
+  $('moreWheel').textContent = $('wheelSub').textContent;
+  $('moreAch').textContent = $('achSub').textContent;
+  $('moreStats').textContent = $('statsSub').textContent;
+  renderAccountBits();
   renderRecent();
+}
+
+function renderAccountBits() {
+  const on = loggedIn();
+  $('moreAcc').textContent = on ? accountName() : 'přihlásit se';
+  $('accStatus').textContent = on ? `Přihlášen/a jako ${accountName()} – postup se ukládá do cloudu.` : 'Nepřihlášen – postup jen v tomto zařízení.';
+  $('accBanner').hidden = on;
+  $('accBanner').innerHTML = `<span class="ab-cloud">${icon('cloud')}</span><span><b>Hraj na mobilu i na PC</b><small>Vytvoř si účet zdarma a postup se bude synchronizovat.</small></span><span class="ab-go">Přihlásit</span>`;
+  el.profileBtn.classList.toggle('cloud-on', on);
+  if (!el.accountSheet.hidden) renderAccount();
+}
+
+function selectMode(id) {
+  if (game.status !== 'idle' && game.status !== 'over') return;
+  if (id === state.mode) return;
+  state.mode = id;
+  save();
+  sfx.pop();
+  haptic(8);
+  if (game.status === 'over') { setStatus('idle'); resetIdle(); }
+  el.app.dataset.mode = id;
+  renderLobby();
+  renderTime();
+  pulse(el.orb, 'bump');
 }
 
 function ago(t) {
@@ -290,12 +353,10 @@ function addWordRow(word, pts, mult, tags) {
   if (tags.includes('rare')) chips.push(`<i class="tag rare" title="Vzácné slovo ×1,25">${icon('gem')}</i>`);
   if (tags.includes('golden')) chips.push(`<i class="tag gold" title="Zlaté písmeno ×1,5">${icon('star')}</i>`);
   li.innerHTML = `
-    <span class="w">${word}${chips.join('')}</span>
-    <span class="len">${word.length} p.</span>
-    ${mult > 1 ? `<span class="mult">×${fmt(+mult.toFixed(2))}</span>` : '<span></span>'}
-    <span class="pts">+${pts}</span>`;
+    <span class="w">${word}</span>${chips.join('')}<span class="pts">+${pts}</span>${mult > 1 ? `<span class="mult">×${fmt(+mult.toFixed(2))}</span>` : ''}`;
+  li.title = `${word} · ${word.length} písmen · +${pts}`;
   el.wordList.prepend(li);
-  el.emptyState.hidden = true;
+  el.wordList.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function floater(text, cls = '') {
@@ -343,7 +404,6 @@ function resetRound() {
   game.letters = game.conf.letters;
   buildReel(game.letters);
   el.wordList.innerHTML = '';
-  el.emptyState.hidden = true;
   el.wordsTitle.textContent = game.party ? `Slova – ${game.party.players[game.party.idx].name}` : 'Slova v kole';
   el.input.value = '';
   el.input.disabled = false;
@@ -1233,6 +1293,72 @@ function bindPointerLight() {
   }, { passive: true });
 }
 
+// Tab bar: tap, or slide a finger along the bar and let go on a mode; swipe the stage to switch too
+function bindTabbar() {
+  const bar = el.tabbar;
+  const tabAt = (x) => [...bar.querySelectorAll('.tb')].find((b) => {
+    const r = b.getBoundingClientRect();
+    return x >= r.left && x <= r.right;
+  });
+  const pick = (b) => {
+    if (!b) return;
+    if (b.dataset.more !== undefined) {
+      sfx.pop();
+      haptic(8);
+      renderMore();
+      openSheet(el.moreSheet);
+      renderTabbar();
+    } else selectMode(b.dataset.mode);
+  };
+  let drag = null;
+  bar.addEventListener('pointerdown', (e) => {
+    if (game.status !== 'idle' && game.status !== 'over') return;
+    drag = { id: e.pointerId, over: tabAt(e.clientX) };
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add('pressing');
+    movePill(drag.over, true);
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const b = tabAt(e.clientX);
+    if (b && b !== drag.over) { drag.over = b; movePill(b, true); haptic(4); }
+  });
+  const end = (e, cancel) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const b = drag.over;
+    drag = null;
+    bar.classList.remove('pressing');
+    el.tabPill.classList.remove('live');
+    if (cancel) renderTabbar(); else { pick(b); renderTabbar(); }
+  };
+  bar.addEventListener('pointerup', (e) => end(e, false));
+  bar.addEventListener('pointercancel', (e) => end(e, true));
+  // keyboard activation (pointer taps are handled above)
+  bar.addEventListener('click', (e) => { if (e.detail === 0) pick(e.target.closest('.tb')); });
+
+  let sw = null;
+  el.stage.addEventListener('pointerdown', (e) => {
+    if ((game.status === 'idle' || game.status === 'over') && e.isPrimary) sw = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  el.stage.addEventListener('pointerup', (e) => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x;
+    const dy = e.clientY - sw.y;
+    const fast = performance.now() - sw.t < 700;
+    sw = null;
+    if (!fast || Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    const i = TAB_MODES.indexOf(state.mode);
+    const next = i < 0 ? (dx < 0 ? 0 : TAB_MODES.length - 1) : i + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < TAB_MODES.length) {
+      el.stage.dataset.swipe = dx < 0 ? 'left' : 'right';
+      pulse(el.stage, 'swiped');
+      selectMode(TAB_MODES[next]);
+    } else pulse(el.tabbar, 'shake');
+  });
+  el.stage.addEventListener('pointercancel', () => { sw = null; });
+  window.addEventListener('resize', () => renderTabbar());
+}
+
 // ── events ──────────────────────────────────────────────────────────────
 function bind() {
   el.startBtn.addEventListener('click', startGame);
@@ -1243,17 +1369,26 @@ function bind() {
   el.resultSheet.querySelector('#resultShop').addEventListener('click', () => { renderShop(); openSheet(el.shopSheet); });
   $('resultShare').addEventListener('click', share);
 
-  el.modes.addEventListener('click', (e) => {
+  bindTabbar();
+  $('moreModes').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mode]');
-    if (!b || (game.status !== 'idle' && game.status !== 'over')) return;
-    state.mode = b.dataset.mode;
-    save();
-    sfx.pop();
-    haptic(8);
-    if (game.status === 'over') { setStatus('idle'); resetIdle(); }
-    renderLobby();
-    renderTime();
+    if (!b) return;
+    selectMode(b.dataset.mode);
+    closeSheet(el.moreSheet);
   });
+  el.moreSheet.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]');
+    if (!b) return;
+    closeSheet(el.moreSheet);
+    const go = b.dataset.go;
+    if (go === 'shop') el.shopBtn.click();
+    else if (go === 'settings') el.settingsBtn.click();
+    else if (go === 'account') openAccount();
+    else $(`${go}Btn`).click();
+  });
+  $('accBanner').addEventListener('click', () => { closeSheet(el.moreSheet); openAccount(); });
+  $('accBtn').addEventListener('click', openAccount);
+  bindAccount();
 
   el.form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   // keep the input focused (and the mobile keyboard open) when tapping buttons
@@ -1421,8 +1556,7 @@ function resetIdle() {
   el.orbCaption.textContent = 'písmeno';
   el.input.placeholder = 'Stiskni Hrát…';
   el.wordList.innerHTML = '';
-  el.emptyState.hidden = false;
-  el.wordsTitle.textContent = 'Jak hrát';
+  el.app.dataset.mode = state.mode;
   el.scoreLabel.textContent = 'Skóre';
   el.timeLabel.textContent = 'Čas';
   el.score.textContent = '0';
@@ -1467,6 +1601,11 @@ function boot() {
   fitViewport();
   meta.buildWheel();
   meta.setRefresh(refreshAll);
+  initCloud({
+    canApply: () => (game.status === 'idle' || game.status === 'over')
+      && ![el.resultSheet, el.handoffSheet, el.partySheet].includes(topSheet()),
+    onChange: renderAccountBits,
+  });
   onProgressChange(refreshAll);
   ensureQuests();
   bind();

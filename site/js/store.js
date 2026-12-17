@@ -24,6 +24,7 @@ const DEFAULTS = {
   partyNames: ['Hráč 1', 'Hráč 2', 'Hráč 3', 'Hráč 4'],
   partyCount: 2,
   muted: false,
+  savedAt: 0,           // last local change, used to pick the newer copy when syncing
   settings: {
     roundSec: 60,
     minLen: 2,
@@ -74,14 +75,25 @@ function load() {
 
 export const state = load();
 
-export function save() {
+const saveListeners = [];
+export const onSave = (fn) => saveListeners.push(fn);
+
+export function save({ quiet = false } = {}) {
+  state.savedAt = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full / private mode */ }
+  if (!quiet) for (const fn of saveListeners) fn();
+}
+
+// Overwrite local progress with a snapshot (e.g. from the cloud); the page reloads afterwards
+export function writeRaw(snapshot) {
+  try { localStorage.setItem(KEY, JSON.stringify(snapshot)); } catch { /* ignore */ }
 }
 
 export function reset() {
   localStorage.removeItem(KEY);
   for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, structuredClone(DEFAULTS));
+  save();
 }
 
 export function dayKey(d = new Date()) {

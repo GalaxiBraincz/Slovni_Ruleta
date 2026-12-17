@@ -1,9 +1,9 @@
 // Offline support: network-first for the app shell, cache-first for the dictionary
-const CACHE = 'slovni-ruleta-v3';
+const CACHE = 'slovni-ruleta-v4';
 const CORE = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg',
   'js/main.js', 'js/ui.js', 'js/data.js', 'js/store.js', 'js/audio.js', 'js/dict.js',
-  'js/icons.js', 'js/fx.js', 'js/progress.js', 'js/meta.js',
+  'js/icons.js', 'js/fx.js', 'js/progress.js', 'js/meta.js', 'js/cloud.js',
   'data/words.txt', 'data/hints.json', 'data/common.txt',
 ];
 

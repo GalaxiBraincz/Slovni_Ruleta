@@ -122,7 +122,6 @@
       <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
 
       <div class="lobby" id="lobby">
-        <div class="modes" id="modes" role="radiogroup" aria-label="Herní režim"></div>
         <p class="mode-desc" id="modeDesc"></p>
         <button class="cta" id="startBtn"><span class="cta-shine" aria-hidden="true"></span><span class="ico" data-icon="play"></span><span id="startLabel">Hrát</span></button>
         <div class="tiles">
@@ -136,24 +135,24 @@
       <div class="abilities" id="abilities"></div>
     </section>
 
-    <!-- words list -->
-    <section class="words glass" id="wordsPanel">
+    <!-- words typed this round: compact chips -->
+    <section class="words" id="wordsPanel" aria-label="Napsaná slova">
       <header class="words-head">
         <span id="wordsTitle">Slova v kole</span>
         <span class="muted"><b id="wordCount">0</b> slov · rekord <b id="best">0</b></span>
       </header>
       <ol class="word-list" id="wordList"></ol>
-      <div class="empty" id="emptyState">
-        <div class="how">
-          <div class="how-step"><span class="how-ico" data-icon="wheel"></span><p><b>Ruleta vylosuje písmeno</b><small>české abecedy</small></p></div>
-          <div class="how-step"><span class="how-ico" data-icon="type"></span><p><b>Piš slova na to písmeno</b><small>co nejrychleji, bez opakování</small></p></div>
-          <div class="how-step"><span class="how-ico" data-icon="zap"></span><p><b>Série = kombo až ×3</b><small>delší a vzácná slova = víc bodů</small></p></div>
-          <div class="how-step"><span class="how-ico" data-icon="coin"></span><p><b>Mince, úrovně, úspěchy</b><small>za mince kupuj schopnosti a vzhledy</small></p></div>
-        </div>
-        <div class="recent" id="recent"></div>
-        <p class="muted kbd-hint">Enter = odeslat / hrát · 1–6 = schopnosti · P = pauza · Esc = zavřít</p>
-      </div>
     </section>
+
+    <!-- bottom liquid glass tab bar -->
+    <nav class="tabbar glass refract" id="tabbar" aria-label="Herní režimy">
+      <span class="tab-pill" id="tabPill" aria-hidden="true"></span>
+      <button class="tb" data-mode="classic"><span class="ico" data-icon="timer"></span><span class="tb-l">Klasika</span></button>
+      <button class="tb" data-mode="sprint"><span class="ico" data-icon="zap"></span><span class="tb-l">Bleskovka</span></button>
+      <button class="tb" data-mode="survival"><span class="ico" data-icon="heart"></span><span class="tb-l">Přežití</span></button>
+      <button class="tb" data-mode="chaos"><span class="ico" data-icon="shuffle"></span><span class="tb-l">Chaos</span></button>
+      <button class="tb" data-more id="moreTab"><span class="ico" data-icon="more"></span><span class="tb-l">Více</span><i class="dot" id="moreDot" hidden></i></button>
+    </nav>
   </div>
 
   <!-- in-game overlays -->
@@ -249,6 +248,10 @@
       <h3 class="set-group">Data</h3>
       <div class="setting">
         <span><b>Slovník</b><small id="dictStatus">Načítám…</small></span>
+      </div>
+      <div class="setting">
+        <span><b>Účet a cloud</b><small id="accStatus">Nepřihlášen – postup jen v tomto zařízení.</small></span>
+        <button class="ghost-btn" id="accBtn"><span class="ico" data-icon="cloud"></span>Účet</button>
       </div>
       <div class="setting-actions">
         <button class="ghost-btn" id="helpBtn"><span class="ico" data-icon="help"></span>Jak hrát</button>
@@ -369,6 +372,42 @@
       <p class="muted" id="handoffSub">Předej zařízení dalšímu hráči.</p>
       <div class="party-board" id="handoffBoard"></div>
       <button class="cta small full" id="handoffGo"><span class="ico" data-icon="play"></span>Jsem připraven/a</button>
+    </div>
+  </div>
+
+  <!-- more: other modes + everything else -->
+  <div class="sheet-backdrop" id="moreSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
+      <header class="sheet-head">
+        <h2 id="moreTitle">Více</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <button class="acc-banner glass" id="accBanner"></button>
+      <h3 class="set-group">Další režimy</h3>
+      <div class="more-modes" id="moreModes"></div>
+      <h3 class="set-group">Hra</h3>
+      <div class="more-grid" id="moreGrid">
+        <button class="more-item glass" data-go="quests"><span class="ico" data-icon="list"></span><b>Úkoly</b><small id="moreQuests"></small></button>
+        <button class="more-item glass" data-go="wheel"><span class="ico" data-icon="wheel"></span><b>Kolo štěstí</b><small id="moreWheel"></small></button>
+        <button class="more-item glass" data-go="ach"><span class="ico" data-icon="trophy"></span><b>Úspěchy</b><small id="moreAch"></small></button>
+        <button class="more-item glass" data-go="stats"><span class="ico" data-icon="chart"></span><b>Statistiky</b><small id="moreStats"></small></button>
+        <button class="more-item glass" data-go="shop"><span class="ico" data-icon="bag"></span><b>Obchod</b><small>schopnosti, vzhledy</small></button>
+        <button class="more-item glass" data-go="settings"><span class="ico" data-icon="settings"></span><b>Nastavení</b><small>čas, zvuk, vzhled</small></button>
+        <button class="more-item glass" data-go="help"><span class="ico" data-icon="help"></span><b>Jak hrát</b><small>pravidla a body</small></button>
+        <button class="more-item glass" data-go="account"><span class="ico" data-icon="cloud"></span><b>Účet</b><small id="moreAcc"></small></button>
+      </div>
+      <div class="recent" id="recent"></div>
+    </div>
+  </div>
+
+  <!-- account / cloud save -->
+  <div class="sheet-backdrop" id="accountSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <header class="sheet-head">
+        <h2 id="accountTitle">Účet</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div id="accountBody"></div>
     </div>
   </div>
 
