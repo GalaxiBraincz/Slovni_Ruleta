@@ -8,22 +8,67 @@ const DEFAULTS = {
   lastPlayed: null,     // YYYY-MM-DD (local)
   winStreak: 0,
   bestWinStreak: 0,
-  gamesPlayed: 0,
-  totalWords: 0,
-  abilities: { freeze: 1, double: 1, hint: 1, skip: 1 },
+  xp: 0,                // XP inside the current level
+  level: 1,
+  abilities: { freeze: 1, double: 1, hint: 1, skip: 1, shield: 1, reveal: 2 },
   themes: ['glass'],
   theme: 'glass',
+  effects: ['sparks'],
+  effect: 'sparks',
+  mode: 'classic',
+  achievements: {},     // id -> timestamp
+  quests: { day: null, list: [], bonusClaimed: false },
+  wheelDay: null,
+  dailyDone: null,      // day the daily challenge reward was paid
+  dailyBest: { day: null, score: 0 },
+  partyNames: ['Hráč 1', 'Hráč 2', 'Hráč 3', 'Hráč 4'],
+  partyCount: 2,
   muted: false,
-  lenient: false,
-  minLen: 2,
+  settings: {
+    roundSec: 60,
+    minLen: 2,
+    lenient: false,
+    letters: 'all',     // all | easy | hard
+    countdown: true,
+    sfxVol: 0.8,
+    music: true,
+    musicVol: 0.45,
+    haptics: true,
+    motion: 'full',     // full | calm
+    refract: true,
+    name: '',
+  },
+  stats: {
+    games: 0, words: 0, attempts: 0, valid: 0, scoreSum: 0,
+    longest: '', abilities: 0, rare: 0, spins: 0, jackpots: 0, questDays: 0,
+    modes: {},          // id -> games
+    modeBest: {},       // id -> best score
+    letters: {},        // letter -> best score
+    history: [],        // last 30 rounds {t, mode, score, words, letter}
+  },
 };
 
 function load() {
+  const base = structuredClone(DEFAULTS);
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...structuredClone(DEFAULTS), ...raw, abilities: { ...DEFAULTS.abilities, ...(raw.abilities || {}) } };
+    // v1 kept these at the top level
+    const legacy = {};
+    if ('lenient' in raw) legacy.lenient = raw.lenient;
+    if ('minLen' in raw) legacy.minLen = raw.minLen;
+    const out = {
+      ...base, ...raw,
+      abilities: { ...base.abilities, ...(raw.abilities || {}) },
+      settings: { ...base.settings, ...legacy, ...(raw.settings || {}) },
+      stats: { ...base.stats, ...(raw.stats || {}) },
+      quests: { ...base.quests, ...(raw.quests || {}) },
+    };
+    if (raw.gamesPlayed && !raw.stats) out.stats.games = raw.gamesPlayed;
+    if (raw.totalWords && !raw.stats) out.stats.words = raw.totalWords;
+    delete out.lenient; delete out.minLen; delete out.gamesPlayed; delete out.totalWords;
+    return out;
   } catch {
-    return structuredClone(DEFAULTS);
+    return base;
   }
 }
 
@@ -35,6 +80,7 @@ export function save() {
 
 export function reset() {
   localStorage.removeItem(KEY);
+  for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, structuredClone(DEFAULTS));
 }
 

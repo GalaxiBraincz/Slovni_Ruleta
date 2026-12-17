@@ -4,8 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#04060c">
-  <meta name="description" content="Slovní ruleta – vymysli co nejvíc českých slov na vylosované písmeno za 60 sekund.">
+  <meta name="description" content="Slovní ruleta – vymysli co nejvíc českých slov na vylosované písmeno. 7 herních režimů, úkoly, úspěchy, kolo štěstí a liquid glass design.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:title" content="Slovní ruleta">
+  <meta property="og:description" content="Kolik českých slov stihneš na vylosované písmeno?">
   <title>Slovní ruleta</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Onest:wght@400;500;600;700&family=Chakra+Petch:wght@500;700&family=VT323&display=swap" rel="stylesheet">
@@ -13,12 +20,22 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- splash -->
+  <div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-orb glass refract"><span>R</span></div>
+    <h1 class="splash-title" id="splashTitle">Slovní ruleta</h1>
+    <p class="splash-sub">Kolik slov stihneš?</p>
+    <div class="splash-bar"><i id="splashBar"></i></div>
+  </div>
+
   <!-- atmosphere -->
   <div class="bg" aria-hidden="true">
-    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+    <span class="bg-light"></span>
   </div>
   <div class="grain" aria-hidden="true"></div>
   <div class="scanlines" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
 
   <!-- SVG refraction filter (Chromium progressive enhancement) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -32,10 +49,13 @@
   <div class="app" id="app">
     <!-- top bar -->
     <header class="topbar glass">
-      <div class="brand">
-        <span class="brand-mark">R</span>
-        <span class="brand-name">Slovní<br>ruleta</span>
-      </div>
+      <button class="profile" id="profileBtn" aria-label="Profil, úspěchy a statistiky">
+        <span class="lvl">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><circle class="lvl-track" cx="20" cy="20" r="17"/><circle class="lvl-bar" id="lvlRing" cx="20" cy="20" r="17"/></svg>
+          <b id="lvlNum">1</b>
+        </span>
+        <span class="who"><b id="playerName">Hráč</b><small id="rankName">Začátečník</small></span>
+      </button>
       <div class="chips">
         <div class="chip" id="coinChip" title="Mince">
           <span class="ico" data-icon="coin"></span><b id="coins">0</b>
@@ -43,22 +63,24 @@
         <div class="chip streak" id="streakChip" title="Denní streak">
           <span class="ico" data-icon="flame"></span><b id="dailyStreak">0</b>
         </div>
-        <button class="icon-btn" id="shopBtn" aria-label="Obchod"><span class="ico" data-icon="bag"></span></button>
+        <button class="icon-btn play-only" id="pauseBtn" aria-label="Pauza (P)"><span class="ico" data-icon="pause"></span></button>
+        <button class="icon-btn lobby-only" id="shopBtn" aria-label="Obchod"><span class="ico" data-icon="bag"></span></button>
         <button class="icon-btn" id="soundBtn" aria-label="Zvuk"><span class="ico" data-icon="volume"></span></button>
-        <button class="icon-btn" id="settingsBtn" aria-label="Nastavení"><span class="ico" data-icon="settings"></span></button>
+        <button class="icon-btn lobby-only" id="settingsBtn" aria-label="Nastavení"><span class="ico" data-icon="settings"></span></button>
       </div>
     </header>
 
     <!-- stage -->
-    <main class="stage">
+    <main class="stage" id="stage">
       <section class="stat glass" id="scoreCard">
-        <span class="label">Skóre</span>
+        <span class="label" id="scoreLabel">Skóre</span>
         <span class="value" id="score">0</span>
         <div class="goal"><i id="goalBar"></i></div>
         <span class="sub" id="goalText">cíl 150</span>
       </section>
 
-      <div class="orb-wrap">
+      <div class="orb-wrap" id="orbWrap">
+        <div class="orb-halo" aria-hidden="true"></div>
         <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
           <defs>
             <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
@@ -68,8 +90,11 @@
           </defs>
           <circle class="ring-track" cx="100" cy="100" r="92"/>
           <circle class="ring-bar" id="ringBar" cx="100" cy="100" r="92"/>
+          <circle class="ring-head" id="ringHead" cx="192" cy="100" r="4.5"/>
         </svg>
+        <div class="reel" id="reel" aria-hidden="true"></div>
         <div class="orb glass refract" id="orb">
+          <span class="orb-shine" aria-hidden="true"></span>
           <span class="orb-letter" id="letter">?</span>
           <span class="orb-caption" id="orbCaption">písmeno</span>
         </div>
@@ -77,7 +102,7 @@
       </div>
 
       <section class="stat glass" id="timeCard">
-        <span class="label">Čas</span>
+        <span class="label" id="timeLabel">Čas</span>
         <span class="value" id="time">60</span>
         <div class="combo" id="combo">
           <span class="combo-mult" id="comboMult">×1</span>
@@ -87,34 +112,56 @@
       </section>
     </main>
 
-    <!-- dock: input + abilities -->
+    <!-- dock: lobby or input + abilities -->
     <section class="dock">
+      <div class="event-chip" id="eventChip" hidden></div>
       <form class="entry glass" id="entryForm" autocomplete="off">
         <input id="wordInput" type="text" inputmode="text" enterkeyhint="send" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" placeholder="Stiskni Hrát…" aria-label="Slovo" disabled>
         <button type="submit" class="send-btn" id="sendBtn" aria-label="Odeslat"><span class="ico" data-icon="send"></span><span class="send-label">Odeslat</span></button>
       </form>
       <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
 
-      <button class="cta" id="startBtn"><span class="ico" data-icon="play"></span><span id="startLabel">Hrát</span></button>
+      <div class="lobby" id="lobby">
+        <div class="modes" id="modes" role="radiogroup" aria-label="Herní režim"></div>
+        <p class="mode-desc" id="modeDesc"></p>
+        <button class="cta" id="startBtn"><span class="cta-shine" aria-hidden="true"></span><span class="ico" data-icon="play"></span><span id="startLabel">Hrát</span></button>
+        <div class="tiles">
+          <button class="tile glass" id="questsBtn"><span class="ico" data-icon="list"></span><span><b>Úkoly</b><small id="questsSub">0/3</small></span><i class="dot" id="questsDot" hidden></i></button>
+          <button class="tile glass" id="wheelBtn"><span class="ico" data-icon="wheel"></span><span><b>Kolo štěstí</b><small id="wheelSub">zdarma</small></span><i class="dot" id="wheelDot" hidden></i></button>
+          <button class="tile glass" id="achBtn"><span class="ico" data-icon="trophy"></span><span><b>Úspěchy</b><small id="achSub">0/0</small></span></button>
+          <button class="tile glass" id="statsBtn"><span class="ico" data-icon="chart"></span><span><b>Statistiky</b><small id="statsSub">0 her</small></span></button>
+        </div>
+      </div>
 
       <div class="abilities" id="abilities"></div>
     </section>
 
     <!-- words list -->
-    <section class="words glass">
+    <section class="words glass" id="wordsPanel">
       <header class="words-head">
-        <span>Slova v kole</span>
+        <span id="wordsTitle">Slova v kole</span>
         <span class="muted"><b id="wordCount">0</b> slov · rekord <b id="best">0</b></span>
       </header>
       <ol class="word-list" id="wordList"></ol>
       <div class="empty" id="emptyState">
-        <p>Vylosuje se písmeno české abecedy. Máš <b>60 sekund</b> na co nejvíc slov, která na něj začínají.</p>
-        <p class="muted">Delší slova = víc bodů. Rychlá série zvyšuje kombo až na ×3. <span class="kbd-hint">Enter odešle, klávesy 1–4 spouští ability.</span></p>
+        <div class="how">
+          <div class="how-step"><span class="how-ico" data-icon="wheel"></span><p><b>Ruleta vylosuje písmeno</b><small>české abecedy</small></p></div>
+          <div class="how-step"><span class="how-ico" data-icon="type"></span><p><b>Piš slova na to písmeno</b><small>co nejrychleji, bez opakování</small></p></div>
+          <div class="how-step"><span class="how-ico" data-icon="zap"></span><p><b>Série = kombo až ×3</b><small>delší a vzácná slova = víc bodů</small></p></div>
+          <div class="how-step"><span class="how-ico" data-icon="coin"></span><p><b>Mince, úrovně, úspěchy</b><small>za mince kupuj schopnosti a vzhledy</small></p></div>
+        </div>
+        <div class="recent" id="recent"></div>
+        <p class="muted kbd-hint">Enter = odeslat / hrát · 1–6 = schopnosti · P = pauza · Esc = zavřít</p>
       </div>
     </section>
   </div>
 
-  <!-- shop sheet -->
+  <!-- in-game overlays -->
+  <div class="countdown" id="countdown" aria-live="assertive"></div>
+  <div class="announcer" id="announcer" aria-live="polite"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- shop -->
   <div class="sheet-backdrop" id="shopSheet" hidden>
     <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
       <header class="sheet-head">
@@ -122,57 +169,221 @@
         <div class="chip"><span class="ico" data-icon="coin"></span><b class="coins-mirror">0</b></div>
         <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
       </header>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="abilities" role="tab">Ability</button>
+      <div class="tabs" role="tablist" data-tabs="shop">
+        <button class="tab active" data-tab="abilities" role="tab">Schopnosti</button>
+        <button class="tab" data-tab="bundles" role="tab">Balíčky</button>
         <button class="tab" data-tab="themes" role="tab">Témata</button>
+        <button class="tab" data-tab="effects" role="tab">Efekty</button>
       </div>
-      <div class="shop-grid" id="shopAbilities"></div>
-      <div class="shop-grid" id="shopThemes" hidden></div>
+      <div class="shop-grid" data-pane="abilities" id="shopAbilities"></div>
+      <div class="shop-grid" data-pane="bundles" id="shopBundles" hidden></div>
+      <div class="shop-grid themes-grid" data-pane="themes" id="shopThemes" hidden></div>
+      <div class="shop-grid" data-pane="effects" id="shopEffects" hidden></div>
     </div>
   </div>
 
-  <!-- settings sheet -->
+  <!-- settings -->
   <div class="sheet-backdrop" id="settingsSheet" hidden>
     <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <header class="sheet-head">
         <h2 id="settingsTitle">Nastavení</h2>
         <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
       </header>
-      <label class="setting">
-        <span><b>Benevolentní diakritika</b><small>„kocka“ se uzná jako „kočka“ a C platí i pro Č.</small></span>
-        <input type="checkbox" class="switch" id="lenientToggle">
-      </label>
-      <div class="setting">
-        <span><b>Minimální délka slova</b><small>Kratší slova se nepočítají.</small></span>
-        <div class="seg" id="minLenSeg">
-          <button data-v="2">2</button><button data-v="3">3</button>
+
+      <h3 class="set-group">Hra</h3>
+      <div class="setting col">
+        <span><b>Délka kola</b><small>Platí pro Klasiku, Chaos a Párty.</small></span>
+        <div class="seg wide" id="timeSeg" data-setting="roundSec">
+          <button data-v="30">30 s</button><button data-v="45">45 s</button><button data-v="60">60 s</button><button data-v="90">90 s</button><button data-v="120">2 min</button><button data-v="180">3 min</button>
         </div>
       </div>
       <div class="setting">
+        <span><b>Minimální délka slova</b><small>Kratší slova se nepočítají.</small></span>
+        <div class="seg" data-setting="minLen"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+      </div>
+      <div class="setting col">
+        <span><b>Písmena v ruletě</b><small id="lettersHint">Všech 26 písmen.</small></span>
+        <div class="seg wide" data-setting="letters"><button data-v="easy">Snadná</button><button data-v="all">Všechna</button><button data-v="hard">Těžká ×1,5</button></div>
+      </div>
+      <label class="setting">
+        <span><b>Benevolentní diakritika</b><small>„kocka“ se uzná jako „kočka“ a C platí i pro Č.</small></span>
+        <input type="checkbox" class="switch" data-setting="lenient">
+      </label>
+      <label class="setting">
+        <span><b>Odpočet 3–2–1</b><small>Krátký odpočet před losováním.</small></span>
+        <input type="checkbox" class="switch" data-setting="countdown">
+      </label>
+
+      <h3 class="set-group">Zvuk</h3>
+      <div class="setting">
+        <span><b>Efekty</b><small>Hlasitost zvukových efektů.</small></span>
+        <input type="range" class="slider" min="0" max="1" step="0.05" data-setting="sfxVol">
+      </div>
+      <label class="setting">
+        <span><b>Hudba při hře</b><small>Generovaná hudba, zrychlí v posledních 10 s.</small></span>
+        <input type="checkbox" class="switch" data-setting="music">
+      </label>
+      <div class="setting">
+        <span><b>Hlasitost hudby</b></span>
+        <input type="range" class="slider" min="0" max="1" step="0.05" data-setting="musicVol">
+      </div>
+      <label class="setting">
+        <span><b>Vibrace</b><small>Haptická odezva na telefonu.</small></span>
+        <input type="checkbox" class="switch" data-setting="haptics">
+      </label>
+
+      <h3 class="set-group">Vzhled</h3>
+      <div class="setting">
+        <span><b>Animace</b><small>Úsporné vypne pohyb pozadí a omezí částice.</small></span>
+        <div class="seg" data-setting="motion"><button data-v="full">Plné</button><button data-v="calm">Úsporné</button></div>
+      </div>
+      <label class="setting">
+        <span><b>Lom světla ve skle</b><small>Skutečná refrakce v Chrome a Edge.</small></span>
+        <input type="checkbox" class="switch" data-setting="refract">
+      </label>
+      <label class="setting">
+        <span><b>Jméno hráče</b><small>Zobrazí se v profilu a při sdílení.</small></span>
+        <input type="text" class="text-input" data-setting="name" maxlength="18" placeholder="Hráč" autocomplete="nickname">
+      </label>
+
+      <h3 class="set-group">Data</h3>
+      <div class="setting">
         <span><b>Slovník</b><small id="dictStatus">Načítám…</small></span>
       </div>
-      <div class="setting">
-        <span><b>Statistiky</b><small id="statsText"></small></span>
+      <div class="setting-actions">
+        <button class="ghost-btn" id="helpBtn"><span class="ico" data-icon="help"></span>Jak hrát</button>
+        <button class="danger-btn" id="resetBtn">Smazat veškerý postup</button>
       </div>
-      <button class="danger-btn" id="resetBtn">Smazat veškerý postup</button>
     </div>
   </div>
 
   <!-- results -->
   <div class="sheet-backdrop" id="resultSheet" hidden>
     <div class="sheet result glass" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <button class="icon-btn sheet-x" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
       <p class="result-kicker" id="resultKicker">Konec kola</p>
+      <div class="stars" id="stars"><span class="star"></span><span class="star"></span><span class="star"></span></div>
       <h2 id="resultTitle" class="result-score">0</h2>
       <p class="result-sub" id="resultSub"></p>
+      <div class="highlights" id="highlights"></div>
+      <div class="xp" id="xpBox">
+        <div class="xp-head"><span>Úroveň <b id="xpLevel">1</b> · <span id="xpRank"></span></span><span id="xpGain" class="accent"></span></div>
+        <div class="xp-bar"><i id="xpBar"></i></div>
+      </div>
       <ul class="result-rows" id="resultRows"></ul>
+      <div class="unlocks" id="unlocks"></div>
       <div class="result-actions">
-        <button class="ghost-btn" id="resultShop"><span class="ico" data-icon="bag"></span>Obchod</button>
+        <button class="ghost-btn" id="resultShare"><span class="ico" data-icon="share"></span><span>Sdílet</span></button>
+        <button class="ghost-btn" id="resultShop"><span class="ico" data-icon="bag"></span><span>Obchod</span></button>
         <button class="cta small" id="resultAgain"><span class="ico" data-icon="play"></span>Hrát znovu</button>
       </div>
     </div>
   </div>
 
-  <canvas id="confetti" aria-hidden="true"></canvas>
+  <!-- profile: achievements + stats -->
+  <div class="sheet-backdrop" id="profileSheet" hidden>
+    <div class="sheet wide-sheet glass" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+      <header class="sheet-head">
+        <div class="profile-big">
+          <span class="lvl big"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="lvl-track" cx="20" cy="20" r="17"/><circle class="lvl-bar" id="lvlRingBig" cx="20" cy="20" r="17"/></svg><b id="lvlNumBig">1</b></span>
+          <span><h2 id="profileTitle">Hráč</h2><small id="profileSub"></small></span>
+        </div>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="tabs" role="tablist" data-tabs="profile">
+        <button class="tab active" data-tab="ach" role="tab">Úspěchy</button>
+        <button class="tab" data-tab="stats" role="tab">Statistiky</button>
+      </div>
+      <div data-pane="ach" id="achPane"></div>
+      <div data-pane="stats" id="statsPane" hidden></div>
+    </div>
+  </div>
+
+  <!-- daily quests -->
+  <div class="sheet-backdrop" id="questsSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="questsTitle">
+      <header class="sheet-head">
+        <h2 id="questsTitle">Denní úkoly</h2>
+        <span class="muted small" id="questsReset"></span>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="quests" id="questList"></div>
+      <div class="chest" id="chest"></div>
+    </div>
+  </div>
+
+  <!-- fortune wheel -->
+  <div class="sheet-backdrop" id="wheelSheet" hidden>
+    <div class="sheet glass wheel-sheet" role="dialog" aria-modal="true" aria-labelledby="wheelTitle">
+      <header class="sheet-head">
+        <h2 id="wheelTitle">Kolo štěstí</h2>
+        <div class="chip"><span class="ico" data-icon="coin"></span><b class="coins-mirror">0</b></div>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="wheel-wrap">
+        <div class="wheel-pointer"></div>
+        <svg class="wheel" id="wheel" viewBox="-110 -110 220 220" aria-hidden="true"></svg>
+        <div class="wheel-hub glass refract"><span data-icon="sparkles"></span></div>
+      </div>
+      <p class="wheel-result" id="wheelResult">Jedno točení denně zdarma.</p>
+      <button class="cta small" id="spinBtn"><span id="spinLabel">Roztočit zdarma</span></button>
+    </div>
+  </div>
+
+  <!-- pause -->
+  <div class="sheet-backdrop" id="pauseSheet" hidden>
+    <div class="sheet glass center-sheet" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <span class="big-ico" data-icon="pause"></span>
+      <h2 id="pauseTitle">Pauza</h2>
+      <p class="muted" id="pauseSub">Čas stojí. Písmeno zůstává.</p>
+      <div class="stack">
+        <button class="cta small" id="resumeBtn"><span class="ico" data-icon="play"></span>Pokračovat</button>
+        <button class="ghost-btn" id="quitBtn"><span class="ico" data-icon="x"></span><span id="quitLabel">Ukončit kolo</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- party setup -->
+  <div class="sheet-backdrop" id="partySheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="partyTitle">
+      <header class="sheet-head">
+        <h2 id="partyTitle">Párty</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <p class="muted sheet-lead">Hráči se střídají na jednom zařízení. Každý dostane vlastní písmeno a stejný čas. Vyhrává nejvyšší skóre.</p>
+      <div class="setting">
+        <span><b>Počet hráčů</b></span>
+        <div class="seg" id="partyCount"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+      </div>
+      <div class="party-names" id="partyNames"></div>
+      <button class="cta small full" id="partyGo"><span class="ico" data-icon="play"></span>Začít párty</button>
+    </div>
+  </div>
+
+  <!-- party hand-off -->
+  <div class="sheet-backdrop" id="handoffSheet" hidden>
+    <div class="sheet glass center-sheet" role="dialog" aria-modal="true" aria-labelledby="handoffTitle">
+      <p class="result-kicker" id="handoffKicker">Hráč 1 z 2</p>
+      <span class="avatar" id="handoffAvatar">A</span>
+      <h2 id="handoffTitle">Na řadě je…</h2>
+      <p class="muted" id="handoffSub">Předej zařízení dalšímu hráči.</p>
+      <div class="party-board" id="handoffBoard"></div>
+      <button class="cta small full" id="handoffGo"><span class="ico" data-icon="play"></span>Jsem připraven/a</button>
+    </div>
+  </div>
+
+  <!-- help -->
+  <div class="sheet-backdrop" id="helpSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <header class="sheet-head">
+        <h2 id="helpTitle">Jak hrát</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="help" id="helpBody"></div>
+    </div>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
 
   <script type="module" src="js/main.js"></script>
 </body>

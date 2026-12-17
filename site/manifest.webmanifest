@@ -1,0 +1,16 @@
+{
+  "name": "Slovní ruleta",
+  "short_name": "Ruleta",
+  "description": "Kolik českých slov stihneš na vylosované písmeno?",
+  "lang": "cs",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#04060c",
+  "theme_color": "#04060c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
