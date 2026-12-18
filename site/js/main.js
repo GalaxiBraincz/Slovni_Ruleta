@@ -13,7 +13,9 @@ import {
   onProgressChange, rank, levelProgress,
 } from './progress.js';
 import * as meta from './meta.js';
-import { initCloud, bindAccount, openAccount, renderAccount, loggedIn, accountName } from './cloud.js';
+import { initCloud, bindAccount, openAccount, renderAccount, loggedIn, accountName, isAdmin } from './cloud.js';
+import { openBoard, bindBoard } from './board.js';
+import { openAdmin, bindAdmin } from './admin.js';
 
 // ── config ──────────────────────────────────────────────────────────────
 const COMBO_WINDOW = 5_000;
@@ -132,7 +134,6 @@ function renderLobby() {
   $('wheelSub').textContent = free ? 'zdarma!' : 'zítra zdarma';
   $('wheelDot').hidden = !free;
   $('achSub').textContent = `${achievementCount()}/${ACHIEVEMENTS.length}`;
-  $('statsSub').textContent = `${state.stats.games} ${plural(state.stats.games, 'kolo', 'kola', 'kol')}`;
   $('moreDot').hidden = $('questsDot').hidden && $('wheelDot').hidden;
   renderMore();
 }
@@ -155,9 +156,8 @@ function renderTabbar() {
   movePill(el.tabbar.querySelector('.tb.active'));
 }
 
-function movePill(b, live = false) {
+function movePill(b) {
   if (!b) return;
-  el.tabPill.classList.toggle('live', live);
   el.tabPill.style.setProperty('--x', `${b.offsetLeft}px`);
   el.tabPill.style.setProperty('--w', `${b.offsetWidth}px`);
 }
@@ -173,7 +173,7 @@ function renderMore() {
   $('moreQuests').textContent = $('questsSub').textContent;
   $('moreWheel').textContent = $('wheelSub').textContent;
   $('moreAch').textContent = $('achSub').textContent;
-  $('moreStats').textContent = $('statsSub').textContent;
+  $('moreStats').textContent = `${state.stats.games} ${plural(state.stats.games, 'kolo', 'kola', 'kol')}`;
   renderAccountBits();
   renderRecent();
 }
@@ -185,6 +185,8 @@ function renderAccountBits() {
   $('accBanner').hidden = on;
   $('accBanner').innerHTML = `<span class="ab-cloud">${icon('cloud')}</span><span><b>Hraj na mobilu i na PC</b><small>Vytvoř si účet zdarma a postup se bude synchronizovat.</small></span><span class="ab-go">Přihlásit</span>`;
   el.profileBtn.classList.toggle('cloud-on', on);
+  $('moreAdmin').hidden = !isAdmin();
+  $('moreInstall').hidden = standalone();
   if (!el.accountSheet.hidden) renderAccount();
 }
 
@@ -787,6 +789,9 @@ function recordStats() {
   if (lw.length > (st.longest || '').length) st.longest = lw;
   st.modes[c.id] = (st.modes[c.id] || 0) + 1;
   st.modeBest[c.id] = Math.max(st.modeBest[c.id] || 0, game.score);
+  // leaderboard: only rounds everyone plays under the same conditions
+  const ranked = !game.party && (c.id === 'sprint' || c.id === 'survival' || ((c.id === 'classic' || c.id === 'chaos') && c.sec === 60));
+  if (ranked) st.ranked = { ...st.ranked, [c.id]: Math.max(st.ranked?.[c.id] || 0, game.score) };
   for (const [l, p] of Object.entries(game.letterPts)) st.letters[l] = Math.max(st.letters[l] || 0, p);
   if (game.letter && !game.letterPts[game.letter]) st.letters[game.letter] = st.letters[game.letter] || 0;
   st.history.push({ t: Date.now(), mode: c.id, score: game.score, words: game.words.length, letter: game.letter || '?' });
@@ -1264,10 +1269,52 @@ async function share() {
 }
 
 // ── viewport (mobile keyboard without page jumps) ───────────────────────
+// The app fills the dynamic viewport (100dvh, down to the very bottom edge on iPhones).
+// Only while the on-screen keyboard is up do we shrink it to the visible area.
 function fitViewport() {
-  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  document.documentElement.style.setProperty('--vh', `${h}px`);
+  const vv = window.visualViewport;
+  const root = document.documentElement;
+  const typing = document.activeElement?.matches?.('input:not([type=checkbox]):not([type=range]), textarea');
+  const kb = !!(vv && typing && vv.height < window.innerHeight - 80);
+  root.classList.toggle('kb-open', kb);
+  if (kb) root.style.setProperty('--vh', `${vv.height}px`);
+  else root.style.removeProperty('--vh');
   if (window.scrollY) window.scrollTo(0, 0);
+}
+
+function openStats() {
+  meta.renderProfile();
+  selectTab(el.profileSheet.querySelector('[data-tabs]'), 'stats');
+  openSheet(el.profileSheet);
+}
+
+// ── install as an app (home screen) ─────────────────────────────────────
+let installPrompt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function openInstall() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const box = $('installBody');
+  if (standalone()) box.innerHTML = `<p class="inst-done">${icon('check')} Už hraješ jako aplikace.</p>`;
+  else if (installPrompt) box.innerHTML = `<button class="cta small full" id="installGo">${icon('download')}<span>Nainstalovat</span></button>`;
+  else if (ios) {
+    box.innerHTML = `<ol class="inst-steps">
+      <li><span>1</span><p>V Safari ťukni na <b>Sdílet</b> <i class="inst-ico">${icon('ios_share')}</i> (dole nebo vedle adresy).</p></li>
+      <li><span>2</span><p>Sjeď dolů a vyber <b>Přidat na plochu</b> <i class="inst-ico">${icon('plus')}</i>.</p></li>
+      <li><span>3</span><p>Potvrď <b>Přidat</b>. Hra se pak otevírá přes celý displej – bez lišty prohlížeče dole.</p></li>
+    </ol>`;
+  } else {
+    box.innerHTML = `<ol class="inst-steps">
+      <li><span>1</span><p>Otevři menu prohlížeče <b>⋮</b>.</p></li>
+      <li><span>2</span><p>Vyber <b>Instalovat aplikaci</b> nebo <b>Přidat na plochu</b>.</p></li>
+    </ol>`;
+  }
+  $('installGo')?.addEventListener('click', async () => {
+    installPrompt.prompt();
+    const r = await installPrompt.userChoice.catch(() => null);
+    installPrompt = null;
+    if (r?.outcome === 'accepted') closeSheets();
+  });
+  openSheet($('installSheet'), { keep: true });
 }
 
 // Pointer-follow light on glass + gentle 3D tilt of the orb
@@ -1310,26 +1357,37 @@ function bindTabbar() {
       renderTabbar();
     } else selectMode(b.dataset.mode);
   };
+  // the pill glides under the finger while dragging and settles on the tab it is released over
   let drag = null;
+  const mark = (b) => { for (const t of bar.querySelectorAll('.tb')) t.classList.toggle('under', t === b); };
+  const follow = (x) => {
+    const w = el.tabPill.offsetWidth || drag.over?.offsetWidth || 0;
+    const left = Math.min(Math.max(x - drag.left - w / 2, 4), bar.clientWidth - 4 - w);
+    el.tabPill.style.setProperty('--x', `${left}px`);
+  };
   bar.addEventListener('pointerdown', (e) => {
     if (game.status !== 'idle' && game.status !== 'over') return;
-    drag = { id: e.pointerId, over: tabAt(e.clientX) };
-    bar.setPointerCapture(e.pointerId);
-    bar.classList.add('pressing');
-    movePill(drag.over, true);
+    drag = { id: e.pointerId, over: tabAt(e.clientX), x0: e.clientX, moved: false, left: bar.getBoundingClientRect().left };
+    try { bar.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    mark(drag.over);
   });
   bar.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x0) < 8) return;
+    if (!drag.moved) { drag.moved = true; bar.classList.add('pressing'); el.tabPill.classList.add('dragging'); }
+    follow(e.clientX);
     const b = tabAt(e.clientX);
-    if (b && b !== drag.over) { drag.over = b; movePill(b, true); haptic(4); }
+    if (b && b !== drag.over) { drag.over = b; mark(b); haptic(3); }
   });
   const end = (e, cancel) => {
     if (!drag || e.pointerId !== drag.id) return;
     const b = drag.over;
     drag = null;
+    mark(null);
     bar.classList.remove('pressing');
-    el.tabPill.classList.remove('live');
-    if (cancel) renderTabbar(); else { pick(b); renderTabbar(); }
+    el.tabPill.classList.remove('dragging');
+    if (!cancel) pick(b);
+    renderTabbar();
   };
   bar.addEventListener('pointerup', (e) => end(e, false));
   bar.addEventListener('pointercancel', (e) => end(e, true));
@@ -1382,6 +1440,10 @@ function bind() {
     closeSheet(el.moreSheet);
     const go = b.dataset.go;
     if (go === 'shop') el.shopBtn.click();
+    else if (go === 'stats') openStats();
+    else if (go === 'board') openBoard(TAB_MODES.includes(state.mode) ? state.mode : 'daily');
+    else if (go === 'admin') openAdmin();
+    else if (go === 'install') openInstall();
     else if (go === 'settings') el.settingsBtn.click();
     else if (go === 'account') openAccount();
     else $(`${go}Btn`).click();
@@ -1441,7 +1503,11 @@ function bind() {
     openSheet(el.profileSheet);
   });
   $('achBtn').addEventListener('click', () => { meta.renderProfile(); selectTab(el.profileSheet.querySelector('[data-tabs]'), 'ach'); openSheet(el.profileSheet); });
-  $('statsBtn').addEventListener('click', () => { meta.renderProfile(); selectTab(el.profileSheet.querySelector('[data-tabs]'), 'stats'); openSheet(el.profileSheet); });
+  $('boardBtn').addEventListener('click', () => { unlock(); openBoard(TAB_MODES.includes(state.mode) ? state.mode : 'daily'); });
+  bindBoard();
+  bindAdmin();
+  document.addEventListener('open-admin', openAdmin);
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
   $('questsBtn').addEventListener('click', () => { unlock(); meta.renderQuests(); openSheet(el.questsSheet); });
   $('wheelBtn').addEventListener('click', () => { unlock(); meta.renderWheel(); openSheet(el.wheelSheet); });
   $('spinBtn').addEventListener('click', meta.spinWheel);
@@ -1542,6 +1608,8 @@ function bind() {
     startRound();
   });
 
+  document.addEventListener('focusin', () => setTimeout(fitViewport, 50));
+  document.addEventListener('focusout', () => setTimeout(fitViewport, 50));
   if (window.visualViewport) {
     visualViewport.addEventListener('resize', fitViewport);
     visualViewport.addEventListener('scroll', fitViewport);
@@ -1605,6 +1673,7 @@ function boot() {
     canApply: () => (game.status === 'idle' || game.status === 'over')
       && ![el.resultSheet, el.handoffSheet, el.partySheet].includes(topSheet()),
     onChange: renderAccountBits,
+    onGrant: refreshAll,
   });
   onProgressChange(refreshAll);
   ensureQuests();

@@ -25,6 +25,7 @@ const DEFAULTS = {
   partyCount: 2,
   muted: false,
   savedAt: 0,           // last local change, used to pick the newer copy when syncing
+  grantsDone: [],       // ids of admin coin grants already added
   settings: {
     roundSec: 60,
     minLen: 2,
@@ -46,6 +47,7 @@ const DEFAULTS = {
     modeBest: {},       // id -> best score
     letters: {},        // letter -> best score
     history: [],        // last 30 rounds {t, mode, score, words, letter}
+    ranked: {},         // id -> best score in leaderboard conditions (fixed round length)
   },
 };
 
@@ -64,6 +66,10 @@ function load() {
       stats: { ...base.stats, ...(raw.stats || {}) },
       quests: { ...base.quests, ...(raw.quests || {}) },
     };
+    if (!raw.stats?.ranked) {
+      // fixed-length modes were always fair, so their old records count for the leaderboard
+      for (const id of ['sprint', 'survival']) if (out.stats.modeBest?.[id]) out.stats.ranked[id] = out.stats.modeBest[id];
+    }
     if (raw.gamesPlayed && !raw.stats) out.stats.games = raw.gamesPlayed;
     if (raw.totalWords && !raw.stats) out.stats.words = raw.totalWords;
     delete out.lenient; delete out.minLen; delete out.gamesPlayed; delete out.totalWords;

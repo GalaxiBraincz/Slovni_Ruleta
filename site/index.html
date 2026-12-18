@@ -124,11 +124,11 @@
       <div class="lobby" id="lobby">
         <p class="mode-desc" id="modeDesc"></p>
         <button class="cta" id="startBtn"><span class="cta-shine" aria-hidden="true"></span><span class="ico" data-icon="play"></span><span id="startLabel">Hrát</span></button>
-        <div class="tiles">
-          <button class="tile glass" id="questsBtn"><span class="ico" data-icon="list"></span><span><b>Úkoly</b><small id="questsSub">0/3</small></span><i class="dot" id="questsDot" hidden></i></button>
-          <button class="tile glass" id="wheelBtn"><span class="ico" data-icon="wheel"></span><span><b>Kolo štěstí</b><small id="wheelSub">zdarma</small></span><i class="dot" id="wheelDot" hidden></i></button>
-          <button class="tile glass" id="achBtn"><span class="ico" data-icon="trophy"></span><span><b>Úspěchy</b><small id="achSub">0/0</small></span></button>
-          <button class="tile glass" id="statsBtn"><span class="ico" data-icon="chart"></span><span><b>Statistiky</b><small id="statsSub">0 her</small></span></button>
+        <div class="tiles glass">
+          <button class="tile" id="questsBtn"><span class="ico" data-icon="list"></span><span><b>Úkoly</b><small id="questsSub">0/3</small></span><i class="dot" id="questsDot" hidden></i></button>
+          <button class="tile" id="wheelBtn"><span class="ico" data-icon="wheel"></span><span><b>Kolo štěstí</b><small id="wheelSub">zdarma</small></span><i class="dot" id="wheelDot" hidden></i></button>
+          <button class="tile" id="boardBtn"><span class="ico" data-icon="crown"></span><span><b>Žebříček</b><small id="boardSub">online</small></span></button>
+          <button class="tile" id="achBtn"><span class="ico" data-icon="trophy"></span><span><b>Úspěchy</b><small id="achSub">0/0</small></span></button>
         </div>
       </div>
 
@@ -389,12 +389,15 @@
       <div class="more-grid" id="moreGrid">
         <button class="more-item glass" data-go="quests"><span class="ico" data-icon="list"></span><b>Úkoly</b><small id="moreQuests"></small></button>
         <button class="more-item glass" data-go="wheel"><span class="ico" data-icon="wheel"></span><b>Kolo štěstí</b><small id="moreWheel"></small></button>
+        <button class="more-item glass" data-go="board"><span class="ico" data-icon="crown"></span><b>Žebříček</b><small>nejlepší hráči online</small></button>
         <button class="more-item glass" data-go="ach"><span class="ico" data-icon="trophy"></span><b>Úspěchy</b><small id="moreAch"></small></button>
         <button class="more-item glass" data-go="stats"><span class="ico" data-icon="chart"></span><b>Statistiky</b><small id="moreStats"></small></button>
         <button class="more-item glass" data-go="shop"><span class="ico" data-icon="bag"></span><b>Obchod</b><small>schopnosti, vzhledy</small></button>
         <button class="more-item glass" data-go="settings"><span class="ico" data-icon="settings"></span><b>Nastavení</b><small>čas, zvuk, vzhled</small></button>
         <button class="more-item glass" data-go="help"><span class="ico" data-icon="help"></span><b>Jak hrát</b><small>pravidla a body</small></button>
         <button class="more-item glass" data-go="account"><span class="ico" data-icon="cloud"></span><b>Účet</b><small id="moreAcc"></small></button>
+        <button class="more-item glass" data-go="install" id="moreInstall"><span class="ico" data-icon="download"></span><b>Jako aplikace</b><small>přidat na plochu</small></button>
+        <button class="more-item glass admin-item" data-go="admin" id="moreAdmin" hidden><span class="ico" data-icon="shield"></span><b>Admin panel</b><small>hráči, mince, bany</small></button>
       </div>
       <div class="recent" id="recent"></div>
     </div>
@@ -408,6 +411,44 @@
         <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
       </header>
       <div id="accountBody"></div>
+    </div>
+  </div>
+
+  <!-- leaderboard -->
+  <div class="sheet-backdrop" id="boardSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+      <header class="sheet-head">
+        <h2 id="boardTitle">Žebříček</h2>
+        <span class="muted small" id="lbCount"></span>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div class="lb-tabs" id="lbTabs" role="tablist"></div>
+      <p class="muted lb-note" id="lbNote"></p>
+      <ol class="lb-list" id="lbList"></ol>
+      <div class="lb-me" id="lbMe"></div>
+    </div>
+  </div>
+
+  <!-- admin -->
+  <div class="sheet-backdrop" id="adminSheet" hidden>
+    <div class="sheet wide-sheet glass" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+      <header class="sheet-head">
+        <h2 id="adminTitle"><span class="ico" data-icon="shield"></span> Admin panel</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <div id="adminBody"></div>
+    </div>
+  </div>
+
+  <!-- install as app -->
+  <div class="sheet-backdrop" id="installSheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+      <header class="sheet-head">
+        <h2 id="installTitle">Hraj jako aplikace</h2>
+        <button class="icon-btn" data-close aria-label="Zavřít"><span class="ico" data-icon="x"></span></button>
+      </header>
+      <p class="muted sheet-lead">Přidej si Slovní ruletu na plochu. Otevře se přes celou obrazovku bez lišt prohlížeče a funguje i offline.</p>
+      <div id="installBody"></div>
     </div>
   </div>
 

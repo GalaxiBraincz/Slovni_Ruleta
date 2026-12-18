@@ -9,9 +9,10 @@ const API = location.protocol === 'https:' ? '/api'
   : 'https://k6qofkn2ewsq4e2em5memhvp2e0kzssg.lambda-url.eu-central-1.on.aws/';
 const PUSH_DELAY = 3_000;
 
-let account = readAccount();   // { token, name, syncedAt } | null
+let account = readAccount();   // { token, name, syncedAt, avatar, admin } | null
 let canApply = () => true;
 let onChange = () => {};
+let onGrant = () => {};
 let pushTimer = 0;
 let pending = null;            // a newer cloud save waiting for the player to leave the round
 let busy = false;
@@ -31,8 +32,13 @@ function writeAccount() {
 
 export const loggedIn = () => !!account;
 export const accountName = () => account?.name || '';
+export const accountAvatar = () => account?.avatar || '';
+export const isAdmin = () => !!account?.admin;
+export const authToken = () => account?.token || '';
 
-async function api(action, data = {}, opts = {}) {
+export const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐙', '🦄', '🐯', '🐧', '🦉', '🐢', '🐝', '🐳', '🌵', '🍀', '🔥', '⚡', '🌙', '⭐', '🎯', '🎮', '🚀', '👾', '🤖', '👑'];
+
+export async function api(action, data = {}, opts = {}) {
   const res = await fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -43,6 +49,7 @@ async function api(action, data = {}, opts = {}) {
   if (!res.ok) {
     const err = new Error(body.error || 'Server je nedostupný');
     err.status = res.status;
+    err.banned = body.banned;
     throw err;
   }
   return body;
@@ -52,6 +59,31 @@ async function api(action, data = {}, opts = {}) {
 // when both copies changed since the last sync, keep the one with more progress
 const progressOf = (s) => (s?.stats?.games || 0) * 1e7 + (s?.level || 1) * 1e5 + (s?.xp || 0);
 const localWins = (remote) => state.savedAt > (account.syncedAt || 0) && progressOf(state) > progressOf(remote.state);
+
+// account details that ride along on every response: avatar, admin flag, coins sent by the admin
+function absorb(info) {
+  if (!account || !info) return;
+  if (info.avatar !== undefined) account.avatar = info.avatar;
+  if (info.admin !== undefined) account.admin = info.admin;
+  writeAccount();
+  const done = new Set(state.grantsDone || []);
+  const fresh = (info.grants || []).filter((g) => !done.has(g.id));
+  if (!fresh.length) return;
+  let total = 0;
+  for (const g of fresh) {
+    state.coins = Math.max(0, state.coins + g.coins);
+    total += g.coins;
+    done.add(g.id);
+  }
+  state.grantsDone = [...done].slice(-60);
+  save();
+  const note = fresh.map((g) => g.note).filter(Boolean).join(' · ');
+  toast({
+    title: total >= 0 ? `+${num(total)} mincí od admina` : `${num(total)} mincí – upraveno adminem`,
+    text: note, ico: 'coin', kind: total >= 0 ? 'gold' : '',
+  });
+  onGrant();
+}
 
 function applyRemote(remote) {
   if (!remote?.state) return;
@@ -70,7 +102,7 @@ async function push({ force = false, keepalive = false } = {}) {
   const sentAt = state.savedAt;
   try {
     const r = await api('save', { token: account.token, savedAt: sentAt, base: account.syncedAt || 0, state, force }, { keepalive });
-    if (r.ok) { account.syncedAt = sentAt; writeAccount(); onChange(); }
+    if (r.ok) { account.syncedAt = sentAt; writeAccount(); absorb(r); onChange(); }
     else if (r.newer) { if (localWins(r.newer)) await push({ force: true }); else applyRemote(r.newer); }
   } catch (e) { handleError(e); }
 }
@@ -78,15 +110,24 @@ async function push({ force = false, keepalive = false } = {}) {
 async function pull() {
   if (!account || busy || choice) return;
   try {
-    const { save: remote } = await api('load', { token: account.token });
-    if (!remote) { push({ force: true }); return; }
-    if (remote.savedAt > (account.syncedAt || 0)) { if (localWins(remote)) push({ force: true }); else applyRemote(remote); }
-    else if (state.savedAt > (account.syncedAt || 0)) push();
+    const r = await api('load', { token: account.token });
+    const remote = r.save;
+    if (!remote) { absorb(r); push({ force: true }); return; }
+    if (remote.savedAt > (account.syncedAt || 0) && !localWins(remote)) { applyRemote(remote); return; }
+    absorb(r);
+    if (state.savedAt > (account.syncedAt || 0)) push({ force: remote.savedAt > (account.syncedAt || 0) });
     else onChange();
   } catch (e) { handleError(e); }
 }
 
 function handleError(e) {
+  if (e.status === 403 && e.banned && account) {
+    account = null;
+    writeAccount();
+    toast({ title: 'Účet zablokován', text: e.banned.reason || 'Admin zablokoval tvůj účet.', ico: 'lock', kind: 'danger' });
+    onChange();
+    return;
+  }
   if (e.status === 401 && account) {
     account = null;
     writeAccount();
@@ -98,6 +139,7 @@ function handleError(e) {
 export function initCloud(opts) {
   canApply = opts.canApply;
   onChange = opts.onChange;
+  onGrant = opts.onGrant || (() => {});
   onSave(() => {
     if (!account) return;
     clearTimeout(pushTimer);
@@ -143,11 +185,14 @@ export function renderAccount() {
     const synced = state.savedAt <= (account.syncedAt || 0);
     box.innerHTML = `
       <div class="acc-card">
-        <span class="avatar">${account.name[0].toUpperCase()}</span>
-        <span><b>${account.name}</b><small class="${synced ? 'ok' : ''}">${icon(synced ? 'check' : 'refresh')} ${synced ? 'Vše uloženo v cloudu' : 'Čeká na uložení'} · ${ago(account.syncedAt)}</small></span>
+        <span class="avatar emoji">${account.avatar || account.name[0].toUpperCase()}</span>
+        <span><b>${esc(account.name)}${account.admin ? ' <i class="admin-badge">admin</i>' : ''}</b><small class="${synced ? 'ok' : ''}">${icon(synced ? 'check' : 'refresh')} ${synced ? 'Vše uloženo v cloudu' : 'Čeká na uložení'} · ${ago(account.syncedAt)}</small></span>
       </div>
-      <p class="muted sheet-lead">Na mobilu nebo jiném počítači otevři stejnou stránku a přihlas se stejnou přezdívkou a heslem. Mince, úrovně, úspěchy i rekordy se synchronizují samy.</p>
+      <h3 class="set-group">Avatar v žebříčku</h3>
+      <div class="avatar-grid">${AVATARS.map((a) => `<button class="av ${a === account.avatar ? 'on' : ''}" data-avatar="${a}" aria-label="Avatar ${a}">${a}</button>`).join('')}</div>
+      <p class="muted sheet-lead acc-help">Na mobilu nebo jiném počítači otevři stejnou stránku a přihlas se stejnou přezdívkou a heslem. Mince, úrovně, úspěchy i rekordy se synchronizují samy.</p>
       <div class="stack">
+        ${account.admin ? `<button class="ghost-btn admin-link" data-acc="admin">${icon('shield')}<span>Admin panel</span></button>` : ''}
         <button class="cta small full" data-acc="sync">${icon('refresh')}<span>Synchronizovat teď</span></button>
         <button class="ghost-btn" data-acc="logout">${icon('logout')}<span>Odhlásit</span></button>
       </div>`;
@@ -184,7 +229,7 @@ async function submitForm(form) {
   busy = true; lastError = ''; renderAccount();
   try {
     const r = await api(mode === 'register' ? 'register' : 'login', { name, password });
-    account = { token: r.token, name: r.name, syncedAt: 0 };
+    account = { token: r.token, name: r.name, syncedAt: 0, avatar: r.avatar, admin: r.admin };
     writeAccount();
     busy = false;
     if (mode === 'register' || !r.save) {
@@ -198,6 +243,7 @@ async function submitForm(form) {
       applyRemote(r.save);
       return;
     }
+    absorb(r);
     onChange();
     renderAccount();
   } catch (e) {
@@ -216,6 +262,15 @@ export function bindAccount() {
     if (!busy) submitForm(e.target);
   });
   sheet.addEventListener('click', async (e) => {
+    const av = e.target.closest('[data-avatar]');
+    if (av && account) {
+      const prev = account.avatar;
+      account.avatar = av.dataset.avatar;
+      renderAccount();
+      try { absorb(await api('avatar', { token: account.token, avatar: av.dataset.avatar })); onChange(); }
+      catch (err) { account.avatar = prev; renderAccount(); toast({ title: 'Avatar se nepovedlo uložit', text: err.message, ico: 'x' }); }
+      return;
+    }
     const m = e.target.closest('[data-acc-mode]');
     if (m) { mode = m.dataset.accMode; lastError = ''; renderAccount(); return; }
     const b = e.target.closest('[data-acc]');
@@ -231,6 +286,7 @@ export function bindAccount() {
       if (state.savedAt > (account.syncedAt || 0)) await push(); else await pull();
       renderAccount();
     }
+    if (a === 'admin') { sheet.dispatchEvent(new CustomEvent('open-admin', { bubbles: true })); return; }
     if (a === 'cloud') { const s = choice.save; choice = null; applyRemote(s); }
     if (a === 'local') {
       choice = null;
@@ -241,3 +297,5 @@ export function bindAccount() {
     }
   });
 }
+
+export const syncNow = () => pull();
